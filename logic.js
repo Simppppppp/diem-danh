@@ -160,16 +160,20 @@
   //   dongTuDauThang    = tiền đóng từ ngày 1 tháng ym tới nay
   //   => noTruoc - duTruoc + phi - dongTuDauThang = conLai
   // Trường 'thang' của khoản đóng chỉ để ghi chú, không dùng để tính.
+  // Buổi "không tính tiền": có mặt nhưng học phí 0đ (bấm ✕ ở chi tiết học phí khi buổi đó có điểm, để giữ điểm)
+  L.khongTinhTien = function (r) { return !!r && !!r.coMat && !(Number(r.hocPhi) > 0); };
   L.hocPhiThang = function (S, hsId, ym) {
-    var phiTruoc = 0, phi = 0, coMat = [], vang = [];
+    var phiTruoc = 0, phi = 0, coMat = [], vang = [], khongTinh = [];
     S.dd.forEach(function (r) {
       if (r.hsId !== hsId) return;
       var m = String(r.ngay).slice(0, 7);
       if (m < ym) { if (r.coMat) phiTruoc += Number(r.hocPhi) || 0; }
       else if (m === ym) {
-        if (r.coMat) { coMat.push(r); phi += Number(r.hocPhi) || 0; } else vang.push(r);
+        if (L.khongTinhTien(r)) khongTinh.push(r);
+        else if (r.coMat) { coMat.push(r); phi += Number(r.hocPhi) || 0; } else vang.push(r);
       }
     });
+    khongTinh.sort(theoNgay);
     var dau = ym + '-01', P = 0, Ptruoc = 0, trongThang = [], tatCa = [];
     S.dt.forEach(function (p) {
       if (p.hsId !== hsId) return;
@@ -181,7 +185,7 @@
     });
     coMat.sort(theoNgay); vang.sort(theoNgay); trongThang.sort(theoNgay); tatCa.sort(theoNgay);
     var du0 = Ptruoc - phiTruoc;
-    return { coMat: coMat, vang: vang, soBuoi: coMat.length, phi: phi,
+    return { coMat: coMat, vang: vang, khongTinh: khongTinh, soBuoi: coMat.length, phi: phi,
       noTruoc: Math.max(0, -du0), duTruoc: Math.max(0, du0), dongTuDauThang: P - Ptruoc, tongDong: P,
       cacLan: trongThang, tatCa: tatCa, conLai: phiTruoc + phi - P };
   };

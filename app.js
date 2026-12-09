@@ -81,6 +81,13 @@
     for (var i = 0; i < S.dd.length; i++) if (S.dd[i].key === k) return S.dd[i];
     return null;
   }
+  function timDDKey(k) {
+    for (var i = 0; i < S.dd.length; i++) if (S.dd[i].key === k) return S.dd[i];
+    return null;
+  }
+  function coDiem(r) { return !!r && !!r.coMat && r.diem !== null && r.diem !== undefined && r.diem !== ''; }
+  // đang mở chi tiết học phí của em này thì vẽ lại cho khớp (sau Hoàn tác, đồng bộ)
+  function veLaiChiTiet(hsId) { if (hopDangMo() && document.querySelector('#hopND [data-chitiet="' + hsId + '"]')) moChiTietHP(hsId); }
   function maxThuTu(arr) { var m = 0; arr.forEach(function (x) { if ((x.thuTu || 0) > m) m = x.thuTu; }); return m; }
 
   // ------------------------------------------------------------ thay đổi dữ liệu + đồng bộ
@@ -241,11 +248,12 @@
     if (o) setTimeout(function () { o.focus(); if (o.select) o.select(); }, 60);
   }
   function dongHop() { $('#hop').classList.add('an'); $('#hopND').innerHTML = ''; hopXuLy = null; thuVe(); }
-  function hoi(tieuDe, chu, nutChu, lam, nguy) {
+  // huy (tùy chọn): việc làm khi bấm Hủy (vd mở lại hộp thoại trước đó)
+  function hoi(tieuDe, chu, nutChu, lam, nguy, huy) {
     moHop('<h3>' + esc(tieuDe) + '</h3><p class="mo">' + esc(chu) + '</p><div class="cuoi">' +
-      '<button type="button" class="nut" data-hop="dong">Hủy</button>' +
+      '<button type="button" class="nut" data-hop="' + (huy ? 'huy' : 'dong') + '">Hủy</button>' +
       '<button type="button" class="nut ' + (nguy ? 'do' : 'chinh') + '" data-hop="ok">' + esc(nutChu) + '</button></div>',
-      { ok: function () { dongHop(); lam(); } });
+      { ok: function () { dongHop(); lam(); }, huy: function () { dongHop(); if (huy) huy(); } });
   }
   $('#hop').addEventListener('click', function (e) {
     if (e.target.id === 'hop') { dongHop(); return; }
@@ -337,6 +345,7 @@
     S.dd.forEach(function (r) {
       if (r.ngay !== ngay || r.lopId !== lopId) return;
       var g = Number(r.hocPhi) || 0;
+      if (g <= 0) return;                 // buổi "không tính tiền" của một em không phải giá của buổi
       dem[g] = (dem[g] || 0) + 1;
       if (tot === null || dem[g] > dem[tot]) tot = g;
     });
@@ -348,7 +357,7 @@
   function hangHtml(hs, lopId, ngay) {
     var r = timDD(ngay, lopId, hs.id);
     var co = !!(r && r.coMat), vg = !!(r && !r.coMat);
-    var phu = hs.lopId !== lopId ? 'Học ghép / học bù' : '';
+    var phu = [hs.lopId !== lopId ? 'Học ghép / học bù' : '', L.khongTinhTien(r) ? 'Không tính tiền' : ''].filter(Boolean).join(' · ');
     return '<div class="hs" data-hs="' + esc(hs.id) + '" data-ngay="' + esc(ngay) + '" data-lop="' + esc(lopId) + '"><div class="ten"><b>' + esc(hs.ten) + '</b>' +
       (phu ? '<small>' + phu + '</small>' : '') + '</div>' +
       '<div class="dd2"><button type="button" class="co' + (co ? ' chon' : '') + '" data-act="coMat" aria-label="Có mặt" aria-pressed="' + co + '">✓</button>' +
@@ -544,8 +553,8 @@
     var hs = L.timHs(S, hsId);
     if (!hs) return;
     var ym = ui.thang, hp = L.hocPhiThang(S, hsId, ym), cd = L.caiDat(S), hn = L.homNay(), cu = L.laThangCu(ym, hn);
-    var buoi = hp.coMat.concat(hp.vang).sort(function (a, b) { return a.ngay < b.ngay ? -1 : 1; });
-    var h = '<h3>' + esc(hs.ten) + ' · tháng ' + L.my(ym) + '</h3>';
+    var buoi = hp.coMat.concat(hp.vang, hp.khongTinh).sort(function (a, b) { return a.ngay < b.ngay ? -1 : a.ngay > b.ngay ? 1 : a.lopId < b.lopId ? -1 : 1; });
+    var h = '<h3 data-chitiet="' + esc(hs.id) + '">' + esc(hs.ten) + ' · tháng ' + L.my(ym) + '</h3>';
     var c = L.chiTietPhi(hp, cu), tt = [['Học phí tháng này', L.tien(hp.phi)]];
     if (c.noTruoc > 0) tt.push(['Nợ các tháng trước', L.tien(c.noTruoc)]);
     if (c.duTruoc > 0) tt.push(['Tiền dư từ trước', '−' + L.tien(c.duTruoc)]);
@@ -556,11 +565,16 @@
     h += '<table class="chi-tiet">' + tt.map(function (x) { return '<tr><td>' + x[0] + '</td><td></td><td>' + x[1] + '</td></tr>'; }).join('') + '</table>';
     h += '<h3 style="margin-top:16px;font-size:16px">Các buổi trong tháng</h3>';
     h += '<table class="chi-tiet">' + (buoi.length ? buoi.map(function (r) {
-      var lop = L.timLop(S, r.lopId);
+      var lop = L.timLop(S, r.lopId), kt = L.khongTinhTien(r);
       return '<tr><td>' + L.thu(r.ngay) + ' ' + L.dm(r.ngay) + (r.lopId !== hs.lopId && lop ? ' <span class="mo">(' + esc(lop.ten) + ')</span>' : '') + '</td><td>' +
-        (r.coMat ? 'Có mặt' + (r.diem !== null && r.diem !== undefined && r.diem !== '' ? ' · ' + L.inDiem(r.diem) + ' điểm' : '') : '<span style="color:var(--vang)">Vắng</span>') +
-        '</td><td>' + (r.coMat ? L.tien(r.hocPhi) : '0đ') + '</td></tr>';
+        (r.coMat ? 'Có mặt' + (coDiem(r) ? ' · ' + L.inDiem(r.diem) + ' điểm' : '') : '<span style="color:var(--vang)">Vắng</span>') +
+        (kt ? '<br><span class="mo">Không tính tiền</span>' : '') +
+        '</td><td style="text-align:right;white-space:nowrap">' + (r.coMat && !kt ? L.tien(r.hocPhi) : '0đ') + '</td><td style="width:1%;white-space:nowrap">' +
+        (kt ? '<button type="button" class="nut nho" data-hop="tinhLai" data-key="' + esc(r.key) + '">Tính lại</button>'
+          : '<button type="button" class="nut nho do" data-hop="boBuoi" data-key="' + esc(r.key) + '" aria-label="Bỏ buổi ' + L.dm(r.ngay) + '">✕</button>') +
+        '</td></tr>';
     }).join('') : '<tr><td class="mo">Chưa có buổi nào trong tháng</td><td></td><td></td></tr>') + '</table>';
+    if (buoi.length) h += '<p class="mo nho" style="margin:4px 0 0">Bấm ✕ để bỏ một buổi khỏi học phí. Buổi có điểm thì vẫn giữ điểm để báo điểm.</p>';
     h += '<h3 style="margin-top:16px;font-size:16px">Các lần đóng tiền (tất cả)</h3>';
     var cacLan = hp.tatCa.slice().reverse();
     h += '<table class="chi-tiet">' + (cacLan.length ? cacLan.map(function (p) {
@@ -570,7 +584,36 @@
     if (cacLan.length) h += '<p class="mo nho" style="margin:4px 0 0">Tổng đã đóng: ' + L.tien(hp.tongDong) + '. Tiền đóng được trừ vào buổi cũ nhất còn nợ trước.</p>';
     h += '<label class="nhan-o">Tin nhắn sẽ gửi</label><textarea class="o" readonly rows="9" style="font-size:14px">' + esc(L.tinHocPhi(S, hs, ym, cd, hn)) + '</textarea>';
     h += '<div class="cuoi"><button type="button" class="nut" data-hop="dong">Đóng</button><button type="button" class="nut chinh" data-hop="chep">Copy tin nhắn</button></div>';
+    function moLai() { moChiTietHP(hsId); }
     moHop(h, {
+      boBuoi: function (el) {
+        var r = timDDKey(el.dataset.key);
+        if (!r) return;
+        var cu = Object.assign({}, r), ngay = L.thu(r.ngay) + ' ' + L.dm(r.ngay);
+        if (coDiem(r)) {
+          // có điểm: giữ dòng điểm danh và điểm, chỉ đổi học phí buổi đó thành 0đ
+          hoi('Không tính tiền buổi ' + ngay + '?', hs.ten + ' sẽ không bị tính học phí buổi này. Điểm ' + L.inDiem(r.diem) + ' vẫn giữ để báo điểm.', 'Không tính tiền', function () {
+            ghi('dd', Object.assign({}, r, { hocPhi: 0, capNhat: L.luc() }), ['hocPhi']); ve(); moLai();
+            thongBao('Đã bỏ tiền buổi ' + L.dm(cu.ngay), 'Hoàn tác', function () {
+              var x = timDDKey(cu.key);
+              if (x) ghi('dd', Object.assign({}, x, { hocPhi: cu.hocPhi, capNhat: L.luc() }), ['hocPhi']);
+              else ghi('dd', cu);
+              ve(); veLaiChiTiet(hsId);
+            });
+          }, true, moLai);
+        } else {
+          hoi('Xóa buổi ' + ngay + ' của ' + hs.ten + '?', r.coMat ? 'Buổi này sẽ không tính học phí, như chưa điểm danh.' : 'Bỏ ghi vắng ngày này.', 'Xóa buổi', function () {
+            xoa('dd', cu.key); ve(); moLai();
+            thongBao('Đã xóa buổi ' + L.dm(cu.ngay), 'Hoàn tác', function () { ghi('dd', cu); ve(); veLaiChiTiet(hsId); });
+          }, true, moLai);
+        }
+      },
+      tinhLai: function (el) {
+        var r = timDDKey(el.dataset.key);
+        if (!r) return;
+        ghi('dd', Object.assign({}, r, { hocPhi: giaBuoi(r.ngay, r.lopId), capNhat: L.luc() }), ['hocPhi']); ve(); moLai();
+        thongBao('Đã tính tiền lại buổi ' + L.dm(r.ngay));
+      },
       xoaTien: function (el) {
         var id = el.dataset.id, p = S.dt.filter(function (x) { return x.id === id; })[0];
         if (!p) return;
@@ -790,7 +833,7 @@
         ghi('lop', r);
         var soBuoiDoi = 0;
         if (apLai) {
-          S.dd.filter(function (x) { return x.lopId === l.id && x.ngay >= tu && Number(x.hocPhi) !== gia; }).forEach(function (x) {
+          S.dd.filter(function (x) { return x.lopId === l.id && x.ngay >= tu && Number(x.hocPhi) !== gia && !L.khongTinhTien(x); }).forEach(function (x) {
             ghi('dd', Object.assign({}, x, { hocPhi: gia, capNhat: L.luc() }), ['hocPhi']); soBuoiDoi++;
           });
         }
