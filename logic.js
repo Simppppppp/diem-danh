@@ -160,7 +160,8 @@
   //   dongTuDauThang    = tiền đóng từ ngày 1 tháng ym tới nay
   //   => noTruoc - duTruoc + phi - dongTuDauThang = conLai
   // Trường 'thang' của khoản đóng chỉ để ghi chú, không dùng để tính.
-  // Buổi "không tính tiền": có mặt nhưng học phí 0đ (bấm ✕ ở chi tiết học phí khi buổi đó có điểm, để giữ điểm)
+  // "Chỉ có điểm": dòng có điểm nhưng không ghi có mặt / vắng, không tính tiền, không tính là buổi học
+  // (lưu dạng coMat = true, học phí 0đ). Có được khi nhập điểm mà chưa điểm danh, hoặc bấm ✕ ở chi tiết học phí.
   L.khongTinhTien = function (r) { return !!r && !!r.coMat && !(Number(r.hocPhi) > 0); };
   L.hocPhiThang = function (S, hsId, ym) {
     var phiTruoc = 0, phi = 0, coMat = [], vang = [], khongTinh = [];
@@ -224,41 +225,49 @@
     var phan = L.nhomGia(coMat).map(function (n) { tong += n.gia * n.so; return n.so + ' × ' + L.tien(n.gia); });
     return phan.join(' + ') + ' = ' + L.tien(tong);
   };
-  // "2, 4, 9/12"
-  function dsNgay(rows) {
-    if (!rows.length) return '';
-    var thang = +rows[0].ngay.slice(5, 7);
-    return rows.map(function (r) { return +r.ngay.slice(8, 10); }).join(', ') + '/' + thang;
-  }
-  function moDau(cd) {
-    var x = String(cd.xungHo || '').trim();
-    return x ? x + ' xin gửi' : 'Xin gửi';
-  }
-  function ketThuc(d, cd) {
-    d.push('', 'Cảm ơn phụ huynh ạ!');
-    var ck = String(cd.chuKy || '').trim();
-    if (ck) d.push(ck);
+  // "4/11" (không thêm số 0)
+  function ngan(ngay) { return +ngay.slice(8, 10) + '/' + +ngay.slice(5, 7); }
+  function hoa(x) { x = String(x || ''); return x.charAt(0).toUpperCase() + x.slice(1); }
+  // Xưng hô trong tin nhắn: riêng từng em (Cài đặt, khóa "xh:<mã HS>" = "Em|bạn") hoặc chung (mặc định Cháu – em)
+  L.xungHoHs = function (S, hsId, cd) {
+    cd = cd || L.caiDat(S);
+    var rieng = String(cd['xh:' + hsId] || '').split('|');
+    return {
+      toi: String(rieng[0] || '').trim() || String(cd.xungHo || '').trim() || 'Cháu',
+      con: String(rieng[1] || '').trim() || String(cd.goiCon || '').trim() || 'em'
+    };
+  };
+  function kyTen(d, cd) {
+    var ky = String(cd.chuKy || '').trim();
+    if (ky) d.push(ky);
     return d.join('\n');
   }
+  // Mẫu của người dùng:
+  //   Cháu gửi số buổi học tháng 11 của em ạ
+  //   Tổng số buổi: 4/11, 7/11, ... (7 buổi)
+  //   Tổng tiền: 150.000 x 7 = 1.050.000đ
+  //   Cháu gửi stk ạ: <số tài khoản>
+  // Có nợ / dư tháng trước hoặc đã đóng thì thêm dòng cho khớp số còn phải đóng.
   // homNay (tùy chọn): để biết tháng đang báo đã qua chưa
   L.tinHocPhi = function (S, hs, ym, cd, homNay) {
-    var h = L.hocPhiThang(S, hs.id, ym), d = [], c = L.chiTietPhi(h, L.laThangCu(ym, homNay));
-    d.push('Kính gửi phụ huynh em ' + hs.ten + ',');
-    d.push(moDau(cd) + ' phụ huynh học phí tháng ' + L.my(ym) + ' của con:');
-    if (h.soBuoi) d.push('- Số buổi học: ' + h.soBuoi + ' buổi (ngày ' + dsNgay(h.coMat) + ')');
-    else if (!h.vang.length) d.push('- Tháng này con không có buổi học nào');
-    if (h.vang.length) d.push('- Vắng: ' + h.vang.length + ' buổi (ngày ' + dsNgay(h.vang) + '), không tính học phí');
-    if (h.soBuoi) d.push('- Học phí: ' + L.dienGiaiPhi(h.coMat));
-    if (c.noTruoc > 0) d.push('- Nợ các tháng trước: ' + L.tien(c.noTruoc));
-    if (c.duTruoc > 0) d.push('- Tiền dư từ trước: ' + L.tien(c.duTruoc));
-    if (c.daDong > 0) d.push('- Đã đóng: ' + L.tien(c.daDong));
-    var du = c.du ? ', còn dư ' + L.tien(c.du) + ' sẽ trừ vào các tháng sau' : '';
-    if (h.conLai > 0) d.push('=> Tổng cần đóng: ' + L.tien(h.conLai));
-    else if (h.phi) d.push('=> Con đã đóng đủ học phí' + du + '.');
-    else d.push('=> Tháng này không phát sinh học phí' + du + '.');
+    cd = cd || L.caiDat(S);
+    var h = L.hocPhiThang(S, hs.id, ym), c = L.chiTietPhi(h, L.laThangCu(ym, homNay)), x = L.xungHoHs(S, hs.id, cd), d = [];
+    d.push(hoa(x.toi) + ' gửi số buổi học tháng ' + (+ym.slice(5, 7)) + ' của ' + x.con + ' ạ');
+    if (h.soBuoi) {
+      d.push('Tổng số buổi: ' + h.coMat.map(function (r) { return ngan(r.ngay); }).join(', ') + ' (' + h.soBuoi + ' buổi)');
+      d.push('Tổng tiền: ' + L.nhomGia(h.coMat).map(function (n) { return L.so(n.gia) + ' x ' + n.so; }).join(' + ') + ' = ' + L.tien(h.phi));
+    } else d.push('Tháng này ' + x.con + ' không có buổi học nào');
+    var them = c.noTruoc > 0 || c.duTruoc > 0 || c.daDong > 0;
+    if (c.noTruoc > 0) d.push('Tháng trước còn: ' + L.tien(c.noTruoc));
+    if (c.duTruoc > 0) d.push('Tháng trước dư: ' + L.tien(c.duTruoc));
+    if (c.daDong > 0) d.push('Đã đóng: ' + L.tien(c.daDong));
+    if (h.conLai > 0) { if (them) d.push('Còn cần đóng: ' + L.tien(h.conLai)); }
+    else if (h.phi) d.push(c.du ? 'Đã đóng đủ, còn dư ' + L.tien(c.du) + ' trừ vào tháng sau ạ' : 'Đã đóng đủ ạ');
+    else if (c.du) d.push('Còn dư ' + L.tien(c.du) + ' trừ vào tháng sau ạ');
+    else if (them) d.push('Đã đóng đủ ạ');
     var ck = String(cd.chuyenKhoan || '').trim();
-    if (h.conLai > 0 && ck) d.push('', ck);
-    return ketThuc(d, cd);
+    if (h.conLai > 0 && ck) d.push(hoa(x.toi) + ' gửi stk ạ: ' + ck);
+    return kyTen(d, cd);
   };
 
   // ---------- Báo điểm ----------
@@ -270,20 +279,21 @@
     return { rows: rows, coDiem: coDiem, tb: coDiem.length ? tong / coDiem.length : null,
       soVang: rows.filter(function (r) { return !r.coMat; }).length };
   };
+  // Mẫu của người dùng: "Cháu gửi điểm kiểm tra ngày 5/12 của em: 9 điểm ạ" (nhiều bài thì liệt kê từng ngày)
   L.tinBaoDiem = function (S, hs, tu, den, nhanXet, cd) {
-    var k = L.diemKhoang(S, hs.id, tu, den), d = [];
-    d.push('Kính gửi phụ huynh em ' + hs.ten + ',');
-    d.push(moDau(cd) + ' phụ huynh kết quả học tập của con ' + (tu === den ? 'ngày ' + L.dmy(tu) : 'từ ' + L.khoangNgay(tu, den)) + ':');
-    if (!k.rows.length) d.push('- Trong thời gian này con chưa có buổi học nào.');
-    k.rows.forEach(function (r) {
-      var kq = !r.coMat ? 'vắng'
-        : (r.diem !== null && r.diem !== undefined && r.diem !== '') ? L.inDiem(r.diem) + ' điểm' : 'có học, chưa có điểm';
-      d.push('- ' + L.thu(r.ngay) + ' ' + L.dm(r.ngay) + ': ' + kq);
-    });
-    if (k.tb !== null) d.push('Điểm trung bình: ' + L.inDiem(k.tb) + ' (' + k.coDiem.length + ' bài)');
+    cd = cd || L.caiDat(S);
+    var k = L.diemKhoang(S, hs.id, tu, den), x = L.xungHoHs(S, hs.id, cd), d = [], toi = hoa(x.toi);
+    if (k.coDiem.length === 1) {
+      d.push(toi + ' gửi điểm kiểm tra ngày ' + ngan(k.coDiem[0].ngay) + ' của ' + x.con + ': ' + L.inDiem(k.coDiem[0].diem) + ' điểm ạ');
+    } else if (k.coDiem.length) {
+      d.push(toi + ' gửi điểm kiểm tra của ' + x.con + ' ạ:');
+      k.coDiem.forEach(function (r) { d.push('- Ngày ' + ngan(r.ngay) + ': ' + L.inDiem(r.diem) + ' điểm'); });
+    } else {
+      d.push(toi + ' báo phụ huynh: ' + (tu === den ? 'ngày ' + ngan(tu) : 'từ ' + ngan(tu) + ' đến ' + ngan(den)) + ' ' + x.con + ' chưa có điểm kiểm tra ạ');
+    }
     var nx = String(nhanXet || '').trim();
     if (nx) d.push('Nhận xét: ' + nx);
-    return ketThuc(d, cd);
+    return kyTen(d, cd);
   };
   // Lần báo điểm gần nhất của một em (đến ngày muộn nhất; bằng nhau thì lần ghi sau)
   L.lanBaoCuoi = function (S, hsId) {
@@ -311,6 +321,7 @@
     for (var i = 0; i < 12; i++) thang.push({ ym: nam + '-' + hai(i + 1), phien: {}, soBuoi: 0, phatSinh: 0, daThu: 0 });
     S.dd.forEach(function (r) {
       if (String(r.ngay).slice(0, 4) !== nam) return;
+      if (L.khongTinhTien(r)) return;     // chỉ có điểm: không tính là buổi học
       var t = thang[+r.ngay.slice(5, 7) - 1];
       if (!t) return;
       var p = r.ngay + '|' + r.lopId;

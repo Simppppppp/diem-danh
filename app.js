@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var L = window.DD;
-  var PHIEN_BAN = '1.0';
+  var PHIEN_BAN = '1.2';
   var $ = function (s) { return document.querySelector(s); };
   var view = $('#view');
 
@@ -355,9 +355,9 @@
   }
   // mỗi hàng mang sẵn ngày + lớp của nó: thao tác chậm (gõ điểm, qua nửa đêm) vẫn ghi đúng buổi
   function hangHtml(hs, lopId, ngay) {
-    var r = timDD(ngay, lopId, hs.id);
-    var co = !!(r && r.coMat), vg = !!(r && !r.coMat);
-    var phu = [hs.lopId !== lopId ? 'Học ghép / học bù' : '', L.khongTinhTien(r) ? 'Không tính tiền' : ''].filter(Boolean).join(' · ');
+    var r = timDD(ngay, lopId, hs.id), chiDiem = L.khongTinhTien(r);
+    var co = !!(r && r.coMat) && !chiDiem, vg = !!(r && !r.coMat);
+    var phu = [hs.lopId !== lopId ? 'Học ghép / học bù' : '', chiDiem ? 'Chỉ có điểm, chưa điểm danh' : ''].filter(Boolean).join(' · ');
     return '<div class="hs" data-hs="' + esc(hs.id) + '" data-ngay="' + esc(ngay) + '" data-lop="' + esc(lopId) + '"><div class="ten"><b>' + esc(hs.ten) + '</b>' +
       (phu ? '<small>' + phu + '</small>' : '') + '</div>' +
       '<div class="dd2"><button type="button" class="co' + (co ? ' chon' : '') + '" data-act="coMat" aria-label="Có mặt" aria-pressed="' + co + '">✓</button>' +
@@ -370,7 +370,7 @@
     var ds = dsBuoi(lopId, ngay), co = 0, vg = 0, chua = 0, diem = 0;
     ds.forEach(function (hs) {
       var r = timDD(ngay, lopId, hs.id);
-      if (!r) chua++; else if (r.coMat) { co++; if (r.diem !== null && r.diem !== undefined && r.diem !== '') diem++; } else vg++;
+      if (!r || L.khongTinhTien(r)) chua++; else if (r.coMat) { co++; if (r.diem !== null && r.diem !== undefined && r.diem !== '') diem++; } else vg++;
     });
     var h = '<span class="chip co">Có mặt ' + co + '</span><span class="chip vang">Vắng ' + vg + '</span>';
     if (chua) h += '<span class="chip cam">Chưa điểm danh ' + chua + '</span>';
@@ -425,7 +425,7 @@
     var hs = L.timHs(S, hsId) || { id: hsId, ten: '(học sinh đã xóa)', lopId: '' };
     var o = el.querySelector('.o-diem'), dangSua = o && document.activeElement === o;
     if (dangSua) {   // giữ nguyên ô đang gõ, chỉ đổi nút
-      var r = timDD(ngay, lopId, hsId), co = !!(r && r.coMat), vg = !!(r && !r.coMat);
+      var r = timDD(ngay, lopId, hsId), co = !!(r && r.coMat) && !L.khongTinhTien(r), vg = !!(r && !r.coMat);
       el.querySelector('.dd2 .co').classList.toggle('chon', co);
       el.querySelector('.dd2 .vang').classList.toggle('chon', vg);
     } else {
@@ -463,7 +463,12 @@
     var cu = timDD(h.ngay, h.lopId, h.hsId);
     var cuDiem = cu && cu.diem !== undefined && cu.diem !== '' ? cu.diem : null;
     if (p.val === null) {
-      if (cu && cuDiem !== null) ghi('dd', dongDD(h.ngay, h.lopId, h.hsId, { diem: null }), ['diem']);
+      if (cu && L.khongTinhTien(cu)) {
+        // "chỉ có điểm" mà xóa điểm thì không còn gì: bỏ hẳn dòng
+        var cuSao = Object.assign({}, cu), hs = L.timHs(S, h.hsId);
+        xoa('dd', cu.key);
+        thongBao('Đã xóa điểm ' + (cuDiem !== null ? L.inDiem(cuDiem) + ' ' : '') + 'của ' + (hs ? hs.ten : ''), 'Hoàn tác', hoanTacDD(cuSao, cu.key));
+      } else if (cu && cuDiem !== null) ghi('dd', dongDD(h.ngay, h.lopId, h.hsId, { diem: null }), ['diem']);
     } else if (!cu || !cu.coMat || cuDiem !== p.val) {
       ghi('dd', dongDD(h.ngay, h.lopId, h.hsId, { coMat: true, diem: p.val }), ['coMat', 'diem']);
     }
@@ -567,14 +572,14 @@
     h += '<table class="chi-tiet">' + (buoi.length ? buoi.map(function (r) {
       var lop = L.timLop(S, r.lopId), kt = L.khongTinhTien(r);
       return '<tr><td>' + L.thu(r.ngay) + ' ' + L.dm(r.ngay) + (r.lopId !== hs.lopId && lop ? ' <span class="mo">(' + esc(lop.ten) + ')</span>' : '') + '</td><td>' +
-        (r.coMat ? 'Có mặt' + (coDiem(r) ? ' · ' + L.inDiem(r.diem) + ' điểm' : '') : '<span style="color:var(--vang)">Vắng</span>') +
-        (kt ? '<br><span class="mo">Không tính tiền</span>' : '') +
+        (kt ? (coDiem(r) ? L.inDiem(r.diem) + ' điểm' : '') + '<br><span class="mo">Chỉ có điểm, không tính buổi</span>'
+          : r.coMat ? 'Có mặt' + (coDiem(r) ? ' · ' + L.inDiem(r.diem) + ' điểm' : '') : '<span style="color:var(--vang)">Vắng</span>') +
         '</td><td style="text-align:right;white-space:nowrap">' + (r.coMat && !kt ? L.tien(r.hocPhi) : '0đ') + '</td><td style="width:1%;white-space:nowrap">' +
-        (kt ? '<button type="button" class="nut nho" data-hop="tinhLai" data-key="' + esc(r.key) + '">Tính lại</button>'
+        (kt ? '<button type="button" class="nut nho" data-hop="tinhLai" data-key="' + esc(r.key) + '">Tính buổi</button>'
           : '<button type="button" class="nut nho do" data-hop="boBuoi" data-key="' + esc(r.key) + '" aria-label="Bỏ buổi ' + L.dm(r.ngay) + '">✕</button>') +
         '</td></tr>';
     }).join('') : '<tr><td class="mo">Chưa có buổi nào trong tháng</td><td></td><td></td></tr>') + '</table>';
-    if (buoi.length) h += '<p class="mo nho" style="margin:4px 0 0">Bấm ✕ để bỏ một buổi khỏi học phí. Buổi có điểm thì vẫn giữ điểm để báo điểm.</p>';
+    if (buoi.length) h += '<p class="mo nho" style="margin:4px 0 0">Bấm ✕ để bỏ một buổi khỏi học phí. Buổi có điểm thì vẫn giữ điểm để báo điểm. Bấm "Tính buổi" để tính lại là có mặt.</p>';
     h += '<h3 style="margin-top:16px;font-size:16px">Các lần đóng tiền (tất cả)</h3>';
     var cacLan = hp.tatCa.slice().reverse();
     h += '<table class="chi-tiet">' + (cacLan.length ? cacLan.map(function (p) {
@@ -592,9 +597,9 @@
         var cu = Object.assign({}, r), ngay = L.thu(r.ngay) + ' ' + L.dm(r.ngay);
         if (coDiem(r)) {
           // có điểm: giữ dòng điểm danh và điểm, chỉ đổi học phí buổi đó thành 0đ
-          hoi('Không tính tiền buổi ' + ngay + '?', hs.ten + ' sẽ không bị tính học phí buổi này. Điểm ' + L.inDiem(r.diem) + ' vẫn giữ để báo điểm.', 'Không tính tiền', function () {
+          hoi('Bỏ buổi ' + ngay + ' khỏi học phí?', 'Buổi này của ' + hs.ten + ' không tính tiền và không tính là có mặt. Điểm ' + L.inDiem(r.diem) + ' vẫn giữ để báo điểm.', 'Bỏ buổi', function () {
             ghi('dd', Object.assign({}, r, { hocPhi: 0, capNhat: L.luc() }), ['hocPhi']); ve(); moLai();
-            thongBao('Đã bỏ tiền buổi ' + L.dm(cu.ngay), 'Hoàn tác', function () {
+            thongBao('Đã bỏ buổi ' + L.dm(cu.ngay) + ', giữ điểm', 'Hoàn tác', function () {
               var x = timDDKey(cu.key);
               if (x) ghi('dd', Object.assign({}, x, { hocPhi: cu.hocPhi, capNhat: L.luc() }), ['hocPhi']);
               else ghi('dd', cu);
@@ -612,7 +617,7 @@
         var r = timDDKey(el.dataset.key);
         if (!r) return;
         ghi('dd', Object.assign({}, r, { hocPhi: giaBuoi(r.ngay, r.lopId), capNhat: L.luc() }), ['hocPhi']); ve(); moLai();
-        thongBao('Đã tính tiền lại buổi ' + L.dm(r.ngay));
+        thongBao('Đã tính buổi ' + L.dm(r.ngay) + ' là có mặt');
       },
       xoaTien: function (el) {
         var id = el.dataset.id, p = S.dt.filter(function (x) { return x.id === id; })[0];
@@ -676,7 +681,7 @@
         truoc ? 'Lần báo trước: ' + L.khoangNgay(truoc.tuNgay, truoc.denNgay) : 'Chưa báo điểm lần nào') + '</div>';
       h += '</div>';
     });
-    if (hsDs.length) h += '<p class="mo nho">Tin nhắn mẫu xưng hô theo mục <b>Cài đặt › Tin nhắn</b>' + (cd.xungHo ? ' (đang là "' + esc(cd.xungHo) + '")' : '') + '.</p>';
+    if (hsDs.length) { var xh = L.xungHoHs(S, '', cd); h += '<p class="mo nho">Xưng hô trong tin nhắn đang là "' + esc(xh.toi) + ' – ' + esc(xh.con) + '", sửa ở <b>Cài đặt › Tin nhắn</b>; em nào khác thì sửa ở nút Sửa của em đó.</p>'; }
     view.innerHTML = h;
   }
   // Ghi "đã gửi đợt này"; trả về mã bản ghi mới (null nếu đợt này đã ghi từ trước)
@@ -789,10 +794,13 @@
     h += '<div class="hang" style="margin-top:10px"><button type="button" class="nut nho nhat" data-act="suaHs" data-id="">+ Thêm học sinh</button>' +
       (soNghi ? '<button type="button" class="nut nho" data-act="hienNghi">' + (ui.hienNghi ? 'Ẩn em đã nghỉ học' : 'Hiện em đã nghỉ học (' + soNghi + ')') + '</button>' : '') + '</div></div>';
 
+    var xhChung = L.xungHoHs(S, '', cd);
     h += '<div class="the"><h2>Tin nhắn gửi phụ huynh</h2>' +
-      '<label class="nhan-o" for="cdXungHo">Bạn xưng là</label><input class="o" id="cdXungHo" data-doi="cd" data-key="xungHo" placeholder="vd: Cô, Thầy, Cô Lan" value="' + esc(cd.xungHo) + '" autocomplete="off">' +
-      '<label class="nhan-o" for="cdChuKy">Ký tên cuối tin nhắn</label><input class="o" id="cdChuKy" data-doi="cd" data-key="chuKy" placeholder="vd: Cô Lan – lớp Toán" value="' + esc(cd.chuKy) + '" autocomplete="off">' +
-      '<label class="nhan-o" for="cdCK">Thông tin chuyển khoản (thêm vào tin học phí khi còn nợ)</label><textarea class="o" id="cdCK" data-doi="cd" data-key="chuyenKhoan" rows="3" placeholder="vd: STK 0123456789 – Vietcombank – NGUYEN VAN A">' + esc(cd.chuyenKhoan) + '</textarea>' +
+      '<div class="khoang"><div><label class="nhan-o" for="cdXungHo" style="margin-top:0">Bạn xưng là</label><input class="o" id="cdXungHo" data-doi="cd" data-key="xungHo" placeholder="Cháu" value="' + esc(cd.xungHo) + '" autocomplete="off"></div>' +
+      '<div><label class="nhan-o" for="cdGoiCon" style="margin-top:0">Gọi học sinh là</label><input class="o" id="cdGoiCon" data-doi="cd" data-key="goiCon" placeholder="em" value="' + esc(cd.goiCon || '') + '" autocomplete="off"></div></div>' +
+      '<p class="mo nho" style="margin:6px 0 0">Tin nhắn sẽ có dạng: "' + esc(xhChung.toi.charAt(0).toUpperCase() + xhChung.toi.slice(1)) + ' gửi số buổi học tháng 11 của ' + esc(xhChung.con) + ' ạ". Em nào xưng hô khác thì sửa ở nút Sửa của em đó.</p>' +
+      '<label class="nhan-o" for="cdCK">Số tài khoản (thêm vào tin học phí khi còn phải đóng)</label><textarea class="o" id="cdCK" data-doi="cd" data-key="chuyenKhoan" rows="2" placeholder="vd: 0123456789 MB Bank">' + esc(cd.chuyenKhoan) + '</textarea>' +
+      '<label class="nhan-o" for="cdChuKy">Ký tên cuối tin nhắn (không bắt buộc)</label><input class="o" id="cdChuKy" data-doi="cd" data-key="chuKy" value="' + esc(cd.chuKy) + '" autocomplete="off">' +
       '<p class="mo nho" style="margin:6px 0 0">Tự lưu khi bạn gõ xong.</p></div>';
 
     h += '<div class="the"><h2>Sao lưu</h2><p class="nho" style="margin:0 0 8px">Dữ liệu đã nằm trong Google Sheets. Muốn có thêm một bản trên máy thì tải file sao lưu.</p>' +
@@ -847,6 +855,7 @@
     var x = id ? L.timHs(S, id) : null, ds = L.lopDangDay(S);
     var lopMd = x ? x.lopId : (lopHienTai() || '');
     var coDuLieu = x && (S.dd.some(function (r) { return r.hsId === x.id; }) || S.dt.some(function (p) { return p.hsId === x.id; }));
+    var cdHt = L.caiDat(S), xhChung = L.xungHoHs(S, '', cdHt), xhCu = x ? String(cdHt['xh:' + x.id] || '') : '', xhRieng = xhCu.split('|');
     moHop('<h3>' + (x ? 'Sửa học sinh' : 'Thêm học sinh') + '</h3>' +
       '<label class="nhan-o" for="hTen">Họ tên</label><input class="o" id="hTen" value="' + esc(x ? x.ten : '') + '" autocomplete="off"' + (x ? '' : ' autofocus') + '>' +
       '<label class="nhan-o" for="hLop">Lớp</label><select class="o" id="hLop">' + ds.map(function (l) {
@@ -854,6 +863,9 @@
       }).join('') + (ds.some(function (l) { return l.id === lopMd; }) ? '' : '<option value="" selected>(chưa xếp lớp)</option>') + '</select>' +
       '<label class="nhan-o" for="hSdt">SĐT phụ huynh (không bắt buộc)</label><input class="o" id="hSdt" type="tel" value="' + esc(x ? x.sdt : '') + '" autocomplete="off">' +
       '<label class="nhan-o" for="hGhi">Ghi chú (không bắt buộc)</label><input class="o" id="hGhi" value="' + esc(x ? x.ghiChu : '') + '" autocomplete="off">' +
+      '<div class="khoang" style="margin-top:4px"><div><label class="nhan-o" for="hToi">Bạn xưng là</label><input class="o" id="hToi" placeholder="' + esc(xhChung.toi) + '" value="' + esc(xhRieng[0] || '') + '" autocomplete="off"></div>' +
+      '<div><label class="nhan-o" for="hCon">Gọi em này là</label><input class="o" id="hCon" placeholder="' + esc(xhChung.con) + '" value="' + esc(xhRieng[1] || '') + '" autocomplete="off"></div></div>' +
+      '<p class="mo nho" style="margin:4px 0 0">Xưng hô trong tin nhắn gửi phụ huynh em này. Để trống thì theo Cài đặt chung (' + esc(xhChung.toi) + ' – ' + esc(xhChung.con) + ').</p>' +
       (x ? '<label class="chon-o"><input type="checkbox" id="hNghi"' + (x.nghiHoc ? ' checked' : '') + '> Đã nghỉ học (ẩn khỏi điểm danh, vẫn giữ học phí cũ)</label>' : '') +
       '<div class="loi-chu" id="hLoi"></div>' +
       '<div class="cuoi">' + (x && !coDuLieu ? '<button type="button" class="nut do" data-hop="xoa">Xóa</button>' : '<button type="button" class="nut" data-hop="dong">Hủy</button>') +
@@ -868,6 +880,9 @@
         r.ten = ten; r.lopId = $('#hLop').value; r.sdt = $('#hSdt').value.trim(); r.ghiChu = $('#hGhi').value.trim();
         if (x) r.nghiHoc = !!$('#hNghi').checked;
         ghi('hs', r);
+        var toi = $('#hToi').value.trim().replace(/\|/g, ''), con = $('#hCon').value.trim().replace(/\|/g, '');
+        var xhMoi = toi || con ? toi + '|' + con : '';
+        if (xhMoi !== xhCu) ghi('cd', { key: 'xh:' + r.id, val: xhMoi });
         dongHop(); ve();
         thongBao(x ? 'Đã lưu ' + ten : 'Đã thêm ' + ten);
       }
@@ -951,10 +966,13 @@
       var h = hangCua(el);
       if (!h) return;
       var cu = timDD(h.ngay, h.lopId, h.hsId), hs = L.timHs(S, h.hsId);
-      if (cu && cu.coMat) {
+      if (cu && cu.coMat && !L.khongTinhTien(cu)) {
         var cuSao = Object.assign({}, cu);
         xoa('dd', cu.key); capNhatHang(h.ngay, h.lopId, h.hsId);
         thongBao('Đã bỏ điểm danh ' + (hs ? hs.ten : ''), 'Hoàn tác', hoanTacDD(cuSao, cu.key));
+      } else if (cu && !(Number(cu.hocPhi) > 0)) {
+        // đang "chỉ có điểm" (hoặc dòng học phí 0đ): điểm danh có mặt thì tính tiền buổi này, giữ điểm
+        ghi('dd', dongDD(h.ngay, h.lopId, h.hsId, { coMat: true, hocPhi: giaBuoi(h.ngay, h.lopId) }), ['coMat', 'hocPhi']); capNhatHang(h.ngay, h.lopId, h.hsId);
       } else {
         ghi('dd', dongDD(h.ngay, h.lopId, h.hsId, { coMat: true }), ['coMat']); capNhatHang(h.ngay, h.lopId, h.hsId);
       }
@@ -968,7 +986,9 @@
         xoa('dd', cu.key); capNhatHang(h.ngay, h.lopId, h.hsId);
         thongBao('Đã bỏ điểm danh ' + (hs ? hs.ten : ''), 'Hoàn tác', hoanTacDD(cuSao, k));
       } else {
-        ghi('dd', dongDD(h.ngay, h.lopId, h.hsId, { coMat: false, diem: null }), ['coMat', 'diem']); capNhatHang(h.ngay, h.lopId, h.hsId);
+        var them = { coMat: false, diem: null }, f = ['coMat', 'diem'];
+        if (cu && !(Number(cu.hocPhi) > 0)) { them.hocPhi = giaBuoi(h.ngay, h.lopId); f.push('hocPhi'); }   // bỏ trạng thái "chỉ có điểm"
+        ghi('dd', dongDD(h.ngay, h.lopId, h.hsId, them), f); capNhatHang(h.ngay, h.lopId, h.hsId);
         if (cuSao && cuSao.diem !== null && cuSao.diem !== undefined && cuSao.diem !== '') {
           thongBao('Đã ghi vắng và xóa điểm ' + L.inDiem(cuSao.diem), 'Hoàn tác', hoanTacDD(cuSao, k));
         }
@@ -977,7 +997,9 @@
     caLop: function () {
       var lopId = lopHienTai(), ngay = ui.ngay, so = 0;
       dsBuoi(lopId, ngay).forEach(function (hs) {
-        if (!timDD(ngay, lopId, hs.id)) { ghi('dd', dongDD(ngay, lopId, hs.id, { coMat: true }), ['coMat']); so++; }
+        var r = timDD(ngay, lopId, hs.id);
+        if (!r) { ghi('dd', dongDD(ngay, lopId, hs.id, { coMat: true }), ['coMat']); so++; }
+        else if (L.khongTinhTien(r)) { ghi('dd', dongDD(ngay, lopId, hs.id, { coMat: true, hocPhi: giaBuoi(ngay, lopId) }), ['coMat', 'hocPhi']); so++; }
       });
       ve();
       if (so) thongBao('Đã điểm danh có mặt ' + so + ' em');
