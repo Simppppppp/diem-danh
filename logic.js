@@ -242,31 +242,39 @@
     if (ky) d.push(ky);
     return d.join('\n');
   }
-  // Mẫu của người dùng:
-  //   Cháu gửi số buổi học tháng 11 của em ạ
-  //   Tổng số buổi: 4/11, 7/11, ... (7 buổi)
-  //   Tổng tiền: 150.000 x 7 = 1.050.000đ
-  //   Cháu gửi stk ạ: <số tài khoản>
-  // Có nợ / dư tháng trước hoặc đã đóng thì thêm dòng cho khớp số còn phải đóng.
+  // Các buổi tháng trước chưa đóng. Tiền đóng trừ vào buổi cũ nhất trước nên phần nợ là các buổi gần nhất.
+  // Trả null nếu số nợ không khớp trọn số buổi (vd đóng lẻ nửa buổi) – khi đó ghi một dòng "Tháng trước còn".
+  function buoiNoTruoc(S, hsId, ym, no) {
+    if (!(no > 0)) return [];
+    var ds = S.dd.filter(function (r) { return r.hsId === hsId && String(r.ngay).slice(0, 7) < ym && r.coMat && Number(r.hocPhi) > 0; }).sort(theoNgay);
+    var kq = [], cong = 0;
+    for (var i = ds.length - 1; i >= 0 && cong < no; i--) { kq.unshift(ds[i]); cong += Number(ds[i].hocPhi); }
+    return cong === no ? kq : null;
+  }
+  // Mẫu của người dùng (10/12):
+  //   số buổi học tháng 10 ( Tên học sinh )
+  //   3/10
+  //   24/10 ( nghỉ )
+  //   Tổng: 8x150.000 = 1.200.000
+  // Buổi tháng trước chưa đóng thì ghi luôn vào danh sách và cộng vào tổng.
+  // Đã đóng / dư thì thêm dòng cho khớp số còn phải đóng.
   // homNay (tùy chọn): để biết tháng đang báo đã qua chưa
   L.tinHocPhi = function (S, hs, ym, cd, homNay) {
     cd = cd || L.caiDat(S);
-    var h = L.hocPhiThang(S, hs.id, ym), c = L.chiTietPhi(h, L.laThangCu(ym, homNay)), x = L.xungHoHs(S, hs.id, cd), d = [];
-    d.push(hoa(x.toi) + ' gửi số buổi học tháng ' + (+ym.slice(5, 7)) + ' của ' + x.con + ' ạ');
-    if (h.soBuoi) {
-      d.push('Tổng số buổi: ' + h.coMat.map(function (r) { return ngan(r.ngay); }).join(', ') + ' (' + h.soBuoi + ' buổi)');
-      d.push('Tổng tiền: ' + L.nhomGia(h.coMat).map(function (n) { return L.so(n.gia) + ' x ' + n.so; }).join(' + ') + ' = ' + L.tien(h.phi));
-    } else d.push('Tháng này ' + x.con + ' không có buổi học nào');
-    var them = c.noTruoc > 0 || c.duTruoc > 0 || c.daDong > 0;
-    if (c.noTruoc > 0) d.push('Tháng trước còn: ' + L.tien(c.noTruoc));
-    if (c.duTruoc > 0) d.push('Tháng trước dư: ' + L.tien(c.duTruoc));
-    if (c.daDong > 0) d.push('Đã đóng: ' + L.tien(c.daDong));
-    if (h.conLai > 0) { if (them) d.push('Còn cần đóng: ' + L.tien(h.conLai)); }
-    else if (h.phi) d.push(c.du ? 'Đã đóng đủ, còn dư ' + L.tien(c.du) + ' trừ vào tháng sau ạ' : 'Đã đóng đủ ạ');
-    else if (c.du) d.push('Còn dư ' + L.tien(c.du) + ' trừ vào tháng sau ạ');
+    var h = L.hocPhiThang(S, hs.id, ym), c = L.chiTietPhi(h, L.laThangCu(ym, homNay)), d = [];
+    var cu = buoiNoTruoc(S, hs.id, ym, c.noTruoc), tinh = (cu || []).concat(h.coMat);
+    var tong = h.phi + (cu ? c.noTruoc : 0);
+    d.push('số buổi học tháng ' + (+ym.slice(5, 7)) + ' ( ' + hs.ten + ' )');
+    tinh.concat(h.vang).sort(theoNgay).forEach(function (r) { d.push(ngan(r.ngay) + (r.coMat ? '' : ' ( nghỉ )')); });
+    d.push('Tổng: ' + (tinh.length ? L.nhomGia(tinh).map(function (n) { return n.so + 'x' + L.so(n.gia); }).join(' + ') + ' = ' + L.so(tong) : '0 buổi'));
+    var them = (c.noTruoc > 0 && !cu) || c.duTruoc > 0 || c.daDong > 0;
+    if (c.noTruoc > 0 && !cu) d.push('Tháng trước còn: ' + L.so(c.noTruoc));
+    if (c.duTruoc > 0) d.push('Tháng trước dư: ' + L.so(c.duTruoc));
+    if (c.daDong > 0) d.push('Đã đóng: ' + L.so(c.daDong));
+    if (h.conLai > 0) { if (them) d.push('Còn cần đóng: ' + L.so(h.conLai)); }
+    else if (tong) d.push(c.du ? 'Đã đóng đủ, còn dư ' + L.so(c.du) + ' trừ vào tháng sau ạ' : 'Đã đóng đủ ạ');
+    else if (c.du) d.push('Còn dư ' + L.so(c.du) + ' trừ vào tháng sau ạ');
     else if (them) d.push('Đã đóng đủ ạ');
-    var ck = String(cd.chuyenKhoan || '').trim();
-    if (h.conLai > 0 && ck) d.push(hoa(x.toi) + ' gửi stk ạ: ' + ck);
     return kyTen(d, cd);
   };
 

@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var L = window.DD;
-  var PHIEN_BAN = '1.2';
+  var PHIEN_BAN = '1.3';
   var $ = function (s) { return document.querySelector(s); };
   var view = $('#view');
 
@@ -587,7 +587,7 @@
         '</td><td><button type="button" class="nut nho do" data-hop="xoaTien" data-id="' + esc(p.id) + '">Xóa</button></td></tr>';
     }).join('') : '<tr><td class="mo">Chưa ghi khoản nào</td><td></td><td></td></tr>') + '</table>';
     if (cacLan.length) h += '<p class="mo nho" style="margin:4px 0 0">Tổng đã đóng: ' + L.tien(hp.tongDong) + '. Tiền đóng được trừ vào buổi cũ nhất còn nợ trước.</p>';
-    h += '<label class="nhan-o">Tin nhắn sẽ gửi</label><textarea class="o" readonly rows="9" style="font-size:14px">' + esc(L.tinHocPhi(S, hs, ym, cd, hn)) + '</textarea>';
+    h += '<label class="nhan-o">Tin nhắn sẽ gửi</label><textarea class="o" readonly rows="13" style="font-size:14px">' + esc(L.tinHocPhi(S, hs, ym, cd, hn)) + '</textarea>';
     h += '<div class="cuoi"><button type="button" class="nut" data-hop="dong">Đóng</button><button type="button" class="nut chinh" data-hop="chep">Copy tin nhắn</button></div>';
     function moLai() { moChiTietHP(hsId); }
     moHop(h, {
@@ -798,8 +798,7 @@
     h += '<div class="the"><h2>Tin nhắn gửi phụ huynh</h2>' +
       '<div class="khoang"><div><label class="nhan-o" for="cdXungHo" style="margin-top:0">Bạn xưng là</label><input class="o" id="cdXungHo" data-doi="cd" data-key="xungHo" placeholder="Cháu" value="' + esc(cd.xungHo) + '" autocomplete="off"></div>' +
       '<div><label class="nhan-o" for="cdGoiCon" style="margin-top:0">Gọi học sinh là</label><input class="o" id="cdGoiCon" data-doi="cd" data-key="goiCon" placeholder="em" value="' + esc(cd.goiCon || '') + '" autocomplete="off"></div></div>' +
-      '<p class="mo nho" style="margin:6px 0 0">Tin nhắn sẽ có dạng: "' + esc(xhChung.toi.charAt(0).toUpperCase() + xhChung.toi.slice(1)) + ' gửi số buổi học tháng 11 của ' + esc(xhChung.con) + ' ạ". Em nào xưng hô khác thì sửa ở nút Sửa của em đó.</p>' +
-      '<label class="nhan-o" for="cdCK">Số tài khoản (thêm vào tin học phí khi còn phải đóng)</label><textarea class="o" id="cdCK" data-doi="cd" data-key="chuyenKhoan" rows="2" placeholder="vd: 0123456789 MB Bank">' + esc(cd.chuyenKhoan) + '</textarea>' +
+      '<p class="mo nho" style="margin:6px 0 0">Xưng hô dùng trong tin báo điểm, dạng: "' + esc(xhChung.toi.charAt(0).toUpperCase() + xhChung.toi.slice(1)) + ' gửi điểm kiểm tra ngày 5/12 của ' + esc(xhChung.con) + ': 9 điểm ạ". Em nào xưng hô khác thì sửa ở nút Sửa của em đó.</p>' +
       '<label class="nhan-o" for="cdChuKy">Ký tên cuối tin nhắn (không bắt buộc)</label><input class="o" id="cdChuKy" data-doi="cd" data-key="chuKy" value="' + esc(cd.chuKy) + '" autocomplete="off">' +
       '<p class="mo nho" style="margin:6px 0 0">Tự lưu khi bạn gõ xong.</p></div>';
 
