@@ -287,18 +287,53 @@
     return { rows: rows, coDiem: coDiem, tb: coDiem.length ? tong / coDiem.length : null,
       soVang: rows.filter(function (r) { return !r.coMat; }).length };
   };
+  // Điểm từ mới: người dùng ghi ngày bắt đầu và gõ một dãy điểm cách nhau bằng dấu cách ("35/40 38/40 30/40").
+  // Xếp lần lượt vào các buổi em đó có mặt từ ngày bắt đầu (buổi chỉ có điểm cũng là có mặt); buổi nghỉ bỏ qua
+  // nhưng vẫn ghi lại nếu nằm trước điểm cuối cùng. Trả { ds: [{ngay, diem}] (diem null = nghỉ), soDiem, thua }.
+  L.tachDiemTuMoi = function (chuoi) { return String(chuoi || '').split(/[\s;]+/).filter(Boolean); };
+  L.xepTuMoi = function (S, hsId, tuNgay, chuoi) {
+    var diem = L.tachDiemTuMoi(chuoi), coMat = {}, ds = [], nghi = [], i = 0;
+    if (!L.laNgay(tuNgay)) return { ds: ds, soDiem: 0, thua: diem.length };
+    S.dd.forEach(function (r) {
+      if (r.hsId !== hsId || !(r.ngay >= tuNgay)) return;
+      coMat[r.ngay] = coMat[r.ngay] || !!r.coMat;   // một ngày học 2 lớp: có mặt một lớp là có mặt
+    });
+    Object.keys(coMat).sort().forEach(function (n) {
+      if (i >= diem.length) return;
+      if (!coMat[n]) { nghi.push({ ngay: n, diem: null }); return; }
+      ds = ds.concat(nghi); nghi = [];
+      ds.push({ ngay: n, diem: diem[i++] });
+    });
+    return { ds: ds, soDiem: i, thua: diem.length - i };
+  };
+  // Mẫu người dùng duyệt 17/12: "Cháu gửi từ vựng 3 buổi gần đây của em ạ:" rồi "- Ngày 17/11: 35/40", ngày nghỉ ghi "nghỉ";
+  // một điểm: "Cháu gửi điểm kiểm tra từ mới của em ngày 13/12: 35/40 ạ"
+  function dongTuMoi(x, tm) {
+    var toi = hoa(x.toi);
+    if (tm.soDiem === 1) {
+      var r = tm.ds.filter(function (v) { return v.diem !== null; })[0];
+      return [toi + ' gửi điểm kiểm tra từ mới của ' + x.con + ' ngày ' + ngan(r.ngay) + ': ' + r.diem + ' ạ'];
+    }
+    return [toi + ' gửi từ vựng ' + tm.soDiem + ' buổi gần đây của ' + x.con + ' ạ:'].concat(tm.ds.map(function (v) {
+      return '- Ngày ' + ngan(v.ngay) + ': ' + (v.diem === null ? 'nghỉ' : v.diem);
+    }));
+  }
   // Mẫu của người dùng: "Cháu gửi điểm kiểm tra ngày 5/12 của em: 9 điểm ạ" (nhiều bài thì liệt kê từng ngày)
-  L.tinBaoDiem = function (S, hs, tu, den, nhanXet, cd) {
+  // tuMoi (tùy chọn): { tu: ngày bắt đầu, diem: dãy điểm từ mới } – ghép thêm sau phần điểm kiểm tra
+  L.tinBaoDiem = function (S, hs, tu, den, nhanXet, cd, tuMoi) {
     cd = cd || L.caiDat(S);
     var k = L.diemKhoang(S, hs.id, tu, den), x = L.xungHoHs(S, hs.id, cd), d = [], toi = hoa(x.toi);
+    var tm = tuMoi ? L.xepTuMoi(S, hs.id, tuMoi.tu, tuMoi.diem) : null;
+    if (tm && !tm.soDiem) tm = null;
     if (k.coDiem.length === 1) {
       d.push(toi + ' gửi điểm kiểm tra ngày ' + ngan(k.coDiem[0].ngay) + ' của ' + x.con + ': ' + L.inDiem(k.coDiem[0].diem) + ' điểm ạ');
     } else if (k.coDiem.length) {
       d.push(toi + ' gửi điểm kiểm tra của ' + x.con + ' ạ:');
       k.coDiem.forEach(function (r) { d.push('- Ngày ' + ngan(r.ngay) + ': ' + L.inDiem(r.diem) + ' điểm'); });
-    } else {
+    } else if (!tm) {
       d.push(toi + ' báo phụ huynh: ' + (tu === den ? 'ngày ' + ngan(tu) : 'từ ' + ngan(tu) + ' đến ' + ngan(den)) + ' ' + x.con + ' chưa có điểm kiểm tra ạ');
     }
+    if (tm) d = d.concat(dongTuMoi(x, tm));
     var nx = String(nhanXet || '').trim();
     if (nx) d.push('Nhận xét: ' + nx);
     return kyTen(d, cd);

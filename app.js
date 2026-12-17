@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var L = window.DD;
-  var PHIEN_BAN = '1.3';
+  var PHIEN_BAN = '1.4';
   var $ = function (s) { return document.querySelector(s); };
   var view = $('#view');
 
@@ -35,7 +35,7 @@
     if (L.laNgay(nav.tu) && L.laNgay(nav.den)) { ui.tu = nav.tu; ui.den = nav.den; }
   }
   var db = { dang: false, lai: false, loi: '', maLoi: '', chan: false, luc: LS.doc('dd.luc', 0), hen: null, sheetUrl: LS.doc('dd.sheet', ''), guiN: 0, phien: 0 };
-  var nhanXet = {}, choVe = false, ngonTay = false, moiCai = null, urlMoi = '', henNhap = null;
+  var nhanXet = {}, tuMoi = {}, choVe = false, ngonTay = false, moiCai = null, urlMoi = '', henNhap = null;
 
   // Mỗi lúc chỉ một cửa sổ/tab được lưu và đồng bộ (các cửa sổ dùng chung bộ nhớ trình duyệt, ghi chồng là mất thay đổi)
   var maTab = taoId('w'), biChiem = false;
@@ -639,6 +639,25 @@
     if (ui.tu && ui.den) return { tu: ui.tu, den: ui.den };
     return L.khoangBaoHs(S, hsId, L.homNay());
   }
+  // Điểm từ mới (chỉ để soạn tin, không lưu): ngày bắt đầu mặc định là đầu khoảng báo điểm
+  function tmCua(hsId, kh) { var t = tuMoi[hsId] || {}; return { tu: t.tu || kh.tu, diem: t.diem || '' }; }
+  function xemTuMoi(hsId, kh) {
+    var t = tmCua(hsId, kh);
+    if (!L.tachDiemTuMoi(t.diem).length) return '';
+    var tm = L.xepTuMoi(S, hsId, t.tu, t.diem);
+    var h = tm.ds.length ? 'Xếp vào: ' + tm.ds.map(function (v) { return L.dm(v.ngay) + ': ' + (v.diem === null ? 'nghỉ' : '<b>' + esc(v.diem) + '</b>'); }).join(' · ')
+      : 'Từ ' + L.dm(t.tu) + ' em chưa có buổi đi học nào';
+    if (tm.thua && tm.ds.length) h += '<br><span style="color:var(--vang)">Thừa ' + tm.thua + ' điểm: từ ' + L.dm(t.tu) + ' em chỉ có ' + tm.soDiem + ' buổi đi học</span>';
+    return h;
+  }
+  function capTuMoi(el, k) {
+    var c = el.closest('[data-hs]');
+    if (!c || (k === 'tu' && !L.laNgay(el.value))) return;
+    var id = c.dataset.hs, kh = khoangHs(id);
+    tuMoi[id] = tmCua(id, kh); tuMoi[id][k] = el.value;
+    var o = c.querySelector('[data-tmxem]');
+    if (o) o.innerHTML = xemTuMoi(id, kh);
+  }
   function daBao(hsId, kh) {
     return S.bd.filter(function (b) { return b.hsId === hsId && b.tuNgay === kh.tu && b.denNgay === kh.den; })[0] || null;
   }
@@ -673,6 +692,10 @@
         var kq = !r.coMat ? 'vắng' : (r.diem !== null && r.diem !== undefined && r.diem !== '' ? L.inDiem(r.diem) : '–');
         return '<span' + (!r.coMat ? ' class="v"' : '') + '>' + L.dm(r.ngay) + ': <b>' + kq + '</b></span>';
       }).join('') : '<span class="mo">Không có buổi nào trong khoảng này</span>') + '</div>';
+      var tmv = tmCua(hs.id, kh);
+      h += '<div class="khoang" style="margin-top:8px"><div><label class="nhan-o" style="margin-top:0">Từ mới – từ ngày</label><input class="o" type="date" data-doi="tmTu" aria-label="Từ mới tính từ ngày" value="' + esc(tmv.tu) + '"></div>' +
+        '<div><label class="nhan-o" style="margin-top:0">Điểm từ mới</label><input class="o" data-doi="tmDiem" aria-label="Điểm từ mới, cách nhau bằng dấu cách" placeholder="vd: 35/40 38/40" value="' + esc(tmv.diem) + '" autocomplete="off"></div></div>' +
+        '<div class="mo nho" data-tmxem style="margin-top:4px">' + xemTuMoi(hs.id, kh) + '</div>';
       h += '<textarea class="o" data-doi="nhanXet" rows="1" placeholder="Nhận xét (không bắt buộc)" style="margin-top:8px">' + esc(nhanXet[hs.id] || '') + '</textarea>';
       h += '<div class="nuts"><button type="button" class="nut nho ' + (guiRoi ? '' : 'chinh') + '" data-act="chepBD"' + (sai ? ' disabled' : '') + '>Copy tin nhắn</button>' +
         (coChiaSe() ? '<button type="button" class="nut nho" data-act="guiBD"' + (sai ? ' disabled' : '') + '>Gửi…</button>' : '') + '</div>';
@@ -1055,7 +1078,7 @@
     chepBD: function (el) {
       var hs = L.timHs(S, el.closest('[data-hs]').dataset.hs), kh = khoangHs(hs.id);
       if (kh.tu > kh.den) { thongBao('"Từ ngày" đang sau "Đến ngày".'); return; }
-      chep(L.tinBaoDiem(S, hs, kh.tu, kh.den, nhanXet[hs.id], L.caiDat(S))).then(function (ok) {
+      chep(L.tinBaoDiem(S, hs, kh.tu, kh.den, nhanXet[hs.id], L.caiDat(S), tmCua(hs.id, kh))).then(function (ok) {
         if (ok) { var id = ghiDaBao(hs.id, kh); ve(); baoDaGhi(hs, id, 'Đã copy tin báo điểm của ' + hs.ten); }
         else thongBao('Không copy được trên máy này.');
       });
@@ -1063,7 +1086,7 @@
     guiBD: function (el) {
       var hs = L.timHs(S, el.closest('[data-hs]').dataset.hs), kh = khoangHs(hs.id);
       if (kh.tu > kh.den) { thongBao('"Từ ngày" đang sau "Đến ngày".'); return; }
-      chiaSe(L.tinBaoDiem(S, hs, kh.tu, kh.den, nhanXet[hs.id], L.caiDat(S))).then(function (ok) {
+      chiaSe(L.tinBaoDiem(S, hs, kh.tu, kh.den, nhanXet[hs.id], L.caiDat(S), tmCua(hs.id, kh))).then(function (ok) {
         if (ok) { var id = ghiDaBao(hs.id, kh); ve(); baoDaGhi(hs, id, 'Đã đánh dấu gửi báo điểm cho ' + hs.ten); }
       });
     },
@@ -1121,6 +1144,7 @@
     else if (a === 'chonThang') { if (/^\d{4}-\d{2}$/.test(el.value)) { ui.thang = el.value; ve(); } }
     else if (a === 'bdTu') { if (L.laNgay(el.value)) { ui.tu = el.value; ve(); } }
     else if (a === 'bdDen') { if (L.laNgay(el.value)) { ui.den = el.value; ve(); } }
+    else if (a === 'tmTu') capTuMoi(el, 'tu');
     else if (a === 'cd') {
       var v = el.value.trim(), cu = L.caiDat(S)[el.dataset.key] || '';
       if (v !== cu) { ghi('cd', { key: el.dataset.key, val: v }); thongBao('Đã lưu'); }
@@ -1129,6 +1153,8 @@
   view.addEventListener('input', function (e) {
     var el = e.target, a = el.dataset.doi;
     if (a === 'nhanXet') { var c = el.closest('[data-hs]'); if (c) nhanXet[c.dataset.hs] = el.value; }
+    else if (a === 'tmDiem') capTuMoi(el, 'diem');
+    else if (a === 'tmTu') capTuMoi(el, 'tu');
     else if (a === 'diem') {
       el.classList.remove('sai');
       el.dataset.sua = '1';          // ô này người dùng đã gõ: chỉ ô đã gõ mới được ghi khi rời app
