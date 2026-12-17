@@ -287,24 +287,34 @@
     return { rows: rows, coDiem: coDiem, tb: coDiem.length ? tong / coDiem.length : null,
       soVang: rows.filter(function (r) { return !r.coMat; }).length };
   };
-  // Điểm từ mới: người dùng ghi ngày bắt đầu và gõ một dãy điểm cách nhau bằng dấu cách ("35/40 38/40 30/40").
-  // Xếp lần lượt vào các buổi em đó có mặt từ ngày bắt đầu (buổi chỉ có điểm cũng là có mặt); buổi nghỉ bỏ qua
-  // nhưng vẫn ghi lại nếu nằm trước điểm cuối cùng. Trả { ds: [{ngay, diem}] (diem null = nghỉ), soDiem, thua }.
-  L.tachDiemTuMoi = function (chuoi) { return String(chuoi || '').split(/[\s;]+/).filter(Boolean); };
-  L.xepTuMoi = function (S, hsId, tuNgay, chuoi) {
-    var diem = L.tachDiemTuMoi(chuoi), coMat = {}, ds = [], nghi = [], i = 0;
-    if (!L.laNgay(tuNgay)) return { ds: ds, soDiem: 0, thua: diem.length };
+  // Điểm từ mới (người dùng kiểm tra từ mới hằng ngày): mỗi em mỗi ngày một dòng trong bảng Cài đặt,
+  // khóa "tm:<mã HS>:<ngày>", giá trị là chữ người dùng gõ (vd "35/40"). Không cần thêm cột ở máy chủ.
+  L.khoaTuMoi = function (hsId, ngay) { return 'tm:' + hsId + ':' + ngay; };
+  // Các buổi của một em từ ngày tu đến den: [{ngay, coMat, diem}]. Một ngày học 2 lớp: có mặt một lớp là có mặt;
+  // buổi chỉ có điểm kiểm tra cũng là có mặt.
+  L.buoiTuMoi = function (S, hsId, tu, den, cd) {
+    if (!L.laNgay(tu)) return [];
+    cd = cd || L.caiDat(S);
+    var coMat = {};
     S.dd.forEach(function (r) {
-      if (r.hsId !== hsId || !(r.ngay >= tuNgay)) return;
-      coMat[r.ngay] = coMat[r.ngay] || !!r.coMat;   // một ngày học 2 lớp: có mặt một lớp là có mặt
+      if (r.hsId !== hsId || !(r.ngay >= tu) || (den && r.ngay > den)) return;
+      coMat[r.ngay] = coMat[r.ngay] || !!r.coMat;
     });
-    Object.keys(coMat).sort().forEach(function (n) {
-      if (i >= diem.length) return;
-      if (!coMat[n]) { nghi.push({ ngay: n, diem: null }); return; }
+    return Object.keys(coMat).sort().map(function (n) {
+      return { ngay: n, coMat: coMat[n], diem: String(cd[L.khoaTuMoi(hsId, n)] || '').trim() };
+    });
+  };
+  // Phần gửi phụ huynh: các buổi có mặt đã có điểm từ mới; ngày nghỉ nằm giữa hai buổi có điểm thì ghi "nghỉ".
+  // Trả { ds: [{ngay, diem}] (diem null = nghỉ), soDiem }
+  L.tuMoiGui = function (S, hsId, tu, den, cd) {
+    var ds = [], nghi = [], so = 0;
+    L.buoiTuMoi(S, hsId, tu, den, cd).forEach(function (b) {
+      if (!b.coMat) { if (so) nghi.push({ ngay: b.ngay, diem: null }); return; }
+      if (!b.diem) return;
       ds = ds.concat(nghi); nghi = [];
-      ds.push({ ngay: n, diem: diem[i++] });
+      ds.push({ ngay: b.ngay, diem: b.diem }); so++;
     });
-    return { ds: ds, soDiem: i, thua: diem.length - i };
+    return { ds: ds, soDiem: so };
   };
   // Mẫu người dùng duyệt 17/12: "Cháu gửi từ vựng 3 buổi gần đây của em ạ:" rồi "- Ngày 17/11: 35/40", ngày nghỉ ghi "nghỉ";
   // một điểm: "Cháu gửi điểm kiểm tra từ mới của em ngày 13/12: 35/40 ạ"
@@ -319,11 +329,11 @@
     }));
   }
   // Mẫu của người dùng: "Cháu gửi điểm kiểm tra ngày 5/12 của em: 9 điểm ạ" (nhiều bài thì liệt kê từng ngày)
-  // tuMoi (tùy chọn): { tu: ngày bắt đầu, diem: dãy điểm từ mới } – ghép thêm sau phần điểm kiểm tra
-  L.tinBaoDiem = function (S, hs, tu, den, nhanXet, cd, tuMoi) {
+  // tmTu (tùy chọn): ngày bắt đầu lấy điểm từ mới (tới ngày den) – ghép thêm sau phần điểm kiểm tra
+  L.tinBaoDiem = function (S, hs, tu, den, nhanXet, cd, tmTu) {
     cd = cd || L.caiDat(S);
     var k = L.diemKhoang(S, hs.id, tu, den), x = L.xungHoHs(S, hs.id, cd), d = [], toi = hoa(x.toi);
-    var tm = tuMoi ? L.xepTuMoi(S, hs.id, tuMoi.tu, tuMoi.diem) : null;
+    var tm = tmTu ? L.tuMoiGui(S, hs.id, tmTu, den, cd) : null;
     if (tm && !tm.soDiem) tm = null;
     if (k.coDiem.length === 1) {
       d.push(toi + ' gửi điểm kiểm tra ngày ' + ngan(k.coDiem[0].ngay) + ' của ' + x.con + ': ' + L.inDiem(k.coDiem[0].diem) + ' điểm ạ');
